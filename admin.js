@@ -81,13 +81,13 @@ function viewHome() {
   $('new').onclick = function () { go('new'); };
 }
 
-/* ── 부서 순서: 맨 앞 4개 → 나머지 가나다순 → 맨 뒤 4개 (순서를 바꾸려면 여기만 고침) ── */
+/* ── 부서 순서: 맨 앞 4개 → 나머지 가나다순 → 1·2·3학년부 → 맨 뒤 4개 (순서를 바꾸려면 여기만 고침) ── */
 var DEPT_FIRST = [/^교장/, /^교감/, /^행정실장/, /^수석/], DEPT_LAST = [/^행정실/, /^급식/, /미화/, /당직/];
 function deptRank(d) {
   var n = String(d || '').replace(/\s/g, ''), hit = function (list) { return list.findIndex(function (re) { return re.test(n); }); };
   if (!n || n === '(소속없음)') return 999;
   var a = hit(DEPT_FIRST); if (a >= 0) return a;
-  var z = hit(DEPT_LAST); return z >= 0 ? 200 + z : 100;
+  var z = hit(DEPT_LAST); return z >= 0 ? 200 + z : /^\d+학년/.test(n) ? 150 : 100;
 }
 function byDept(a, b) { return deptRank(a) - deptRank(b) || String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true }); }
 
