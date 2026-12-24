@@ -81,6 +81,16 @@ function viewHome() {
   $('new').onclick = function () { go('new'); };
 }
 
+/* ── 부서 순서: 맨 앞 4개 → 나머지 가나다순 → 맨 뒤 4개 (순서를 바꾸려면 여기만 고침) ── */
+var DEPT_FIRST = [/^교장/, /^교감/, /^행정실장/, /^수석/], DEPT_LAST = [/^행정실/, /^급식/, /미화/, /당직/];
+function deptRank(d) {
+  var n = String(d || '').replace(/\s/g, ''), hit = function (list) { return list.findIndex(function (re) { return re.test(n); }); };
+  if (!n || n === '(소속없음)') return 999;
+  var a = hit(DEPT_FIRST); if (a >= 0) return a;
+  var z = hit(DEPT_LAST); return z >= 0 ? 200 + z : 100;
+}
+function byDept(a, b) { return deptRank(a) - deptRank(b) || String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true }); }
+
 /* ── 등록부 만들기·고치기 ── */
 async function viewEdit(id, my) {
   var cur = id ? await api('session', { id: id }) : null;
@@ -101,7 +111,7 @@ async function viewEdit(id, my) {
 
   var f = $('f'), type = function () { return f.elements.type.value; }, gk = function (p) { return (type() === 'external' ? p.school : p.dept) || '(소속 없음)'; };
   function shown() { return people.filter(function (p) { return !q || p.name.indexOf(q) >= 0; }); }
-  function groups() { var g = []; shown().forEach(function (p) { var k = gk(p), x = g.find(function (y) { return y.k === k; }); if (!x) g.push(x = { k: k, p: [] }); x.p.push(p); }); return g; }
+  function groups() { var g = []; shown().forEach(function (p) { var k = gk(p), x = g.find(function (y) { return y.k === k; }); if (!x) g.push(x = { k: k, p: [] }); x.p.push(p); }); return g.sort(function (a, b) { return byDept(a.k, b.k); }); }
   function count() {
     var n = people.filter(function (p) { return p.on; }).length;
     $('cnt').textContent = people.length ? '전체 ' + people.length + '명 중 ' + n + '명 선택' : (type() === 'external' ? '명단 없이 QR로 들어온 사람을 모두 등록합니다.' : '부서 목록을 만들려면 명단을 선택해 주세요.');
@@ -153,9 +163,10 @@ async function viewEdit(id, my) {
   f.onsubmit = function (e) {
     e.preventDefault(); clearErr();
     busy(f.querySelector('.main'), async function () {
-      var on = people.filter(function (p) { return p.on; });
+      var on = people.filter(function (p) { return p.on; }).sort(function (a, b) { return byDept(gk(a), gk(b)); });
       if (people.length && !on.length) throw Object.assign(new Error('참석 대상을 한 명 이상 선택해 주세요.'), { code: 'INPUT' });
       var depts = []; people.map(function (p) { return p.dept; }).concat($('ros').value ? [] : s.depts).forEach(function (d) { if (d && depts.indexOf(d) < 0) depts.push(d); });
+      depts.sort(byDept);
       var r = await api('saveSession', { id: id || undefined, people: on.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; }),
         session: { title: f.elements.title.value, host: f.elements.host.value, date: f.elements.date.value, type: type(), askSchool: f.elements.askSchool.checked, rosterId: $('ros').value, depts: depts } });
       toast('저장했습니다.'); go('s/' + r.id);
@@ -282,7 +293,7 @@ async function viewRoster(id, my) {
     '<div class="drop" id="drop"><p><b>명단 파일을 여기에 끌어다 놓으세요</b></p><p class="sub small" style="margin:.4rem 0 .8rem">엑셀(.xlsx, .xls, .csv), 한글(.hwp, .hwpx)<br>파일은 전송되지 않고, 읽은 이름과 소속만 저장됩니다.</p><button type="button" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv,.hwp,.hwpx" hidden></div><div id="map" class="stack"></div></div>' +
     '<div class="card stack"><div class="grid"><label class="f">명단 이름<input id="title" maxlength="60" value="' + h(cur.roster.title) + '" placeholder="예: 2027 교직원 명단"></label><label class="f">이름·소속 찾기<input id="q" type="search" autocomplete="off"></label></div><label class="c"><input type="checkbox" id="shared"' + (cur.roster.shared ? ' checked' : '') + '> 모든 담당자와 함께 사용</label>' +
     '<div class="row sp"><h2 id="n" class="num" aria-live="polite"></h2><div class="row"><button type="button" class="sm" id="add">한 명 추가</button><button type="button" class="sm bad" id="delSel" disabled>선택한 사람 삭제</button></div></div><p class="err" id="warn"></p><div class="tw" id="tb" style="max-height:60vh;overflow:auto"></div></div>' +
-    '<p class="err" data-main role="alert"></p><div class="row sticky"><button class="main" id="ok">명단 저장하기</button><button type="button" id="back">취소</button><span class="sub small">추가·수정·삭제한 내용은 저장해야 반영됩니다.</span></div>' +
+    '<p class="err" data-main role="alert"></p><div class="row sticky"><button class="main" id="ok">명단 저장하기</button><button type="button" id="back">명단 목록으로</button><span class="sub small">추가·수정·삭제한 내용은 저장해야 반영됩니다.</span></div>' +
     (isNew ? '' : '<p><button type="button" class="link bad" id="delAll">이 명단 전체 삭제</button></p>') + '</form>';
 
   function shown() { return people.filter(function (p) { return p.fresh || !q || (p.dept + p.school + p.name).replace(/\s/g, '').indexOf(q) >= 0; }); }
@@ -387,8 +398,14 @@ async function viewRoster(id, my) {
     busy($('ok'), async function () {
       var half = people.filter(function (p) { return !p.name.trim() && (p.dept.trim() || p.school.trim()); }).length;
       if (half) throw Object.assign(new Error('성명이 비어 있는 줄이 ' + half + '개 있습니다. 채우거나 삭제해 주세요.'), { code: 'INPUT' });
-      await api('saveRoster', { id: isNew ? undefined : id, title: $('title').value, shared: $('shared').checked, people: people.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; }) });
-      dirty = false; toast('명단을 저장했습니다.'); go('rosters');
+      var r = await api('saveRoster', { id: isNew ? undefined : id, title: $('title').value, shared: $('shared').checked, people: people.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; }) });
+      dirty = false;
+      // 같은 화면에 머물면서 저장된 내용으로 새로 고침
+      var y = window.scrollY, ty = $('tb').scrollTop;
+      history.replaceState(null, '', '#roster/' + r.id);
+      await route();
+      if ($('tb')) { $('tb').scrollTop = ty; window.scrollTo(0, y); }
+      toast('명단을 저장했습니다.');
     });
   };
 }
