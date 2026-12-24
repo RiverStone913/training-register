@@ -76,9 +76,17 @@ function viewHome() {
     (home.sessions.length ? '<ul class="list card">' + home.sessions.map(function (s) {
       var n = s.total ? '<b>' + s.signed + '</b> / ' + s.total + '명 등록' : '<b>' + s.extra + '</b>명 등록';
       return '<li class="row sp"><div style="flex:1 1 260px"><a href="#s/' + s.id + '" style="font-weight:700;font-size:1.08rem;color:inherit">' + h(s.title) + '</a><p class="sub small">' + h(dateText(s.date)) + ', ' + h(s.host) + (s.ownerId !== me.id ? ' (담당 ' + h(s.ownerName) + ')' : '') + '</p></div>' +
-        '<div class="row num">' + (s.total && s.extra ? '<span class="tag bad">명단 외 ' + s.extra + '</span>' : '') + '<span>' + n + '</span><span class="tag ' + (s.status === 'open' ? '' : 'off') + '">' + (s.status === 'open' ? '등록 중' : '마감') + '</span></div></li>';
+        '<div class="row num">' + (s.total && s.extra ? '<span class="tag bad">명단 외 ' + s.extra + '</span>' : '') + '<span>' + n + '</span><span class="tag ' + (s.status === 'open' ? '' : 'off') + '">' + (s.status === 'open' ? '등록 중' : '마감') + '</span>' + (canEdit(s) ? '<button class="sm bad" data-ds="' + s.id + '" aria-label="' + h(s.title) + ' 삭제">삭제</button>' : '') + '</div></li>';
     }).join('') + '</ul>' : '<div class="card stack"><h2>아직 만든 등록부가 없습니다</h2><p>' + (home.rosters.length ? '새 등록부를 만들고 참석 대상을 선택하면 QR코드가 만들어집니다.' : '먼저 엑셀이나 한글 명단을 올린 뒤 등록부를 만들어 주세요.') + '</p>' + (home.rosters.length ? '' : '<button onclick="go(\'roster/new\')">명단 올리기</button>') + '</div>') + '</div>';
   $('new').onclick = function () { go('new'); };
+  // 삭제 권한은 서버에서도 다시 확인함: 총괄 관리자는 모두, 담당자는 자기가 만든 것만
+  app.onclick = function (e) {
+    var b = e.target.closest('[data-ds]'); if (!b) return;
+    var s = home.sessions.find(function (x) { return x.id === b.dataset.ds; }), n = s.signed + s.extra;
+    ask('등록부를 삭제할까요?', '"' + s.title + '"(' + dateText(s.date) + (s.ownerId !== me.id ? ', 담당 ' + s.ownerName : '') + ') 등록부' + (n ? '와 서명 ' + n + '건이' : '가') + ' 모두 지워지고 되돌릴 수 없습니다.' + (n ? ' 필요하면 먼저 PDF로 저장해 주세요.' : ''), '삭제').then(function (y) {
+      if (y) busy(b, async function () { await api('deleteSession', { id: s.id }); toast('등록부를 삭제했습니다.'); route(); });
+    });
+  };
 }
 
 /* ── 부서 순서: 맨 앞 4개 → 나머지 가나다순 → 1·2·3학년부 → 맨 뒤 4개 (순서를 바꾸려면 여기만 고침) ── */
