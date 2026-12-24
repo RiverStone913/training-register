@@ -274,41 +274,81 @@ function viewRosters() {
 async function viewRoster(id, my) {
   var isNew = id === 'new', cur = isNew ? { roster: { title: '', shared: true }, people: [] } : await api('roster', { id: id });
   if (my !== turn) return;
-  var people = cur.people.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; });
+  var people = cur.people.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; }), q = '', dirty = false;
+  var mine = home.rosters.filter(canEdit);
   app.onclick = null;
-  app.innerHTML = '<form id="f" class="stack"><h1>' + (isNew ? '명단 올리기' : '명단 고치기') + '</h1><div class="card stack"><div class="drop" id="drop"><p><b>' + (isNew ? '명단 파일을 여기에 끌어다 놓으세요' : '새 파일을 올리면 아래 명단이 바뀝니다') + '</b></p><p class="sub small" style="margin:.4rem 0 .8rem">엑셀(.xlsx, .xls, .csv), 한글(.hwp, .hwpx)<br>파일은 전송되지 않고, 읽은 이름과 소속만 저장됩니다.</p><button type="button" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv,.hwp,.hwpx" hidden></div><div id="map"></div></div>' +
-    '<div class="card stack" id="rest"' + (isNew ? ' hidden' : '') + '><div class="grid"><label class="f">명단 이름<input id="title" maxlength="60" value="' + h(cur.roster.title) + '" placeholder="예: 2027 교직원 명단"></label></div><label class="c"><input type="checkbox" id="shared"' + (cur.roster.shared ? ' checked' : '') + '> 모든 담당자와 함께 사용</label><div class="row sp"><h2 id="n" class="num"></h2><button type="button" class="sm" id="add">한 명 추가</button></div><p class="err" id="warn"></p><div class="tw" id="tb" style="max-height:60vh;overflow:auto"></div></div>' +
-    '<p class="err" data-main role="alert"></p><div class="row sticky"><button class="main" id="ok"' + (isNew ? ' disabled' : '') + '>명단 저장하기</button><button type="button" id="back">취소</button></div></form>';
+  app.innerHTML = '<form id="f" class="stack"><h1>엑셀·한글 명단 올리기</h1>' +
+    '<div class="card stack"><label class="f">작업할 명단<select id="which"><option value="new">새 명단 만들기</option>' + mine.map(function (r) { return '<option value="' + r.id + '"' + (r.id === id ? ' selected' : '') + '>' + h(r.title) + ' (' + r.count + '명) 고치기</option>'; }).join('') + '</select></label>' +
+    '<div class="drop" id="drop"><p><b>명단 파일을 여기에 끌어다 놓으세요</b></p><p class="sub small" style="margin:.4rem 0 .8rem">엑셀(.xlsx, .xls, .csv), 한글(.hwp, .hwpx)<br>파일은 전송되지 않고, 읽은 이름과 소속만 저장됩니다.</p><button type="button" id="pick">파일 고르기</button><input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv,.hwp,.hwpx" hidden></div><div id="map" class="stack"></div></div>' +
+    '<div class="card stack"><div class="grid"><label class="f">명단 이름<input id="title" maxlength="60" value="' + h(cur.roster.title) + '" placeholder="예: 2027 교직원 명단"></label><label class="f">이름·소속 찾기<input id="q" type="search" autocomplete="off"></label></div><label class="c"><input type="checkbox" id="shared"' + (cur.roster.shared ? ' checked' : '') + '> 모든 담당자와 함께 사용</label>' +
+    '<div class="row sp"><h2 id="n" class="num" aria-live="polite"></h2><div class="row"><button type="button" class="sm" id="add">한 명 추가</button><button type="button" class="sm bad" id="delSel" disabled>선택한 사람 삭제</button></div></div><p class="err" id="warn"></p><div class="tw" id="tb" style="max-height:60vh;overflow:auto"></div></div>' +
+    '<p class="err" data-main role="alert"></p><div class="row sticky"><button class="main" id="ok">명단 저장하기</button><button type="button" id="back">취소</button><span class="sub small">추가·수정·삭제한 내용은 저장해야 반영됩니다.</span></div>' +
+    (isNew ? '' : '<p><button type="button" class="link bad" id="delAll">이 명단 전체 삭제</button></p>') + '</form>';
 
-  function cnt() { $('n').textContent = people.filter(function (p) { return p.name; }).length + '명'; var x = people.filter(function (p) { return p.name && !p.dept && !p.school; }).length; $('warn').textContent = x ? '부서나 소속 학교가 비어 있는 사람이 ' + x + '명 있습니다. 채워 넣어야 QR 등록 때 명단과 맞춰집니다.' : ''; }
-  function table() {
-    cnt();
-    $('tb').innerHTML = '<table class="t"><thead><tr><th>부서</th><th>소속 학교</th><th>성명</th><th></th></tr></thead><tbody>' + people.map(function (p, i) {
-      return '<tr>' + [['dept', '부서'], ['school', '소속 학교'], ['name', '성명']].map(function (k) { return '<td style="min-width:120px"><input data-i="' + i + '" data-k="' + k[0] + '" aria-label="' + k[1] + '" value="' + h(p[k[0]]) + '"></td>'; }).join('') + '<td><button type="button" class="sm bad" data-x="' + i + '">삭제</button></td></tr>';
-    }).join('') + '</tbody></table>';
+  function shown() { return people.filter(function (p) { return p.fresh || !q || (p.dept + p.school + p.name).replace(/\s/g, '').indexOf(q) >= 0; }); }
+  function cnt() {
+    var x = people.filter(function (p) { return p.name && !p.dept && !p.school; }).length, s = people.filter(function (p) { return p.sel; }).length;
+    $('n').textContent = people.filter(function (p) { return p.name; }).length + '명';
+    $('warn').textContent = x ? '부서나 소속 학교가 비어 있는 사람이 ' + x + '명 있습니다. 채워 넣어야 QR 등록 때 명단과 맞춰집니다.' : '';
+    $('delSel').disabled = !s; $('delSel').textContent = s ? '선택한 ' + s + '명 삭제' : '선택한 사람 삭제';
+    var all = $('selAll'), v = shown(), on = v.filter(function (p) { return p.sel; }).length;
+    if (all) { all.checked = on > 0 && on === v.length; all.indeterminate = on > 0 && on < v.length; }
   }
-  $('tb').oninput = function (e) { var t = e.target; people[t.dataset.i][t.dataset.k] = t.value; cnt(); };
-  $('tb').onclick = function (e) { var b = e.target.closest('[data-x]'); if (b) { people.splice(b.dataset.x, 1); table(); } };
-  $('add').onclick = function () { people.push({ dept: '', school: '', name: '' }); table(); var a = $('tb').querySelectorAll('tr:last-child input'); a[0].focus(); };
-  if (!isNew) table();
+  function table() {
+    var v = shown();
+    $('tb').innerHTML = v.length ? '<table class="t"><thead><tr><th><input type="checkbox" id="selAll" aria-label="보이는 사람 모두 선택"></th><th>부서</th><th>소속 학교</th><th>성명</th><th></th></tr></thead><tbody>' + v.map(function (p) {
+      var i = people.indexOf(p);
+      return '<tr><td><input type="checkbox" data-s="' + i + '" aria-label="' + h(p.name) + ' 선택"' + (p.sel ? ' checked' : '') + '></td>' + [['dept', '부서'], ['school', '소속 학교'], ['name', '성명']].map(function (k) { return '<td style="min-width:120px"><input data-i="' + i + '" data-k="' + k[0] + '" aria-label="' + k[1] + '" value="' + h(p[k[0]]) + '"></td>'; }).join('') + '<td><button type="button" class="sm bad" data-x="' + i + '">삭제</button></td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="sub">' + (people.length ? '찾는 사람이 없습니다.' : '파일을 올리거나 ‘한 명 추가’를 눌러 명단을 만드세요.') + '</p>';
+    cnt();
+  }
+  $('tb').oninput = function (e) { var t = e.target; if (!t.dataset.k) return; people[t.dataset.i][t.dataset.k] = t.value; dirty = true; cnt(); };
+  $('tb').onchange = function (e) {
+    var t = e.target;
+    if (t.id === 'selAll') { shown().forEach(function (p) { p.sel = t.checked; }); table(); }
+    else if (t.dataset.s) { people[t.dataset.s].sel = t.checked; cnt(); }
+  };
+  $('tb').onkeydown = function (e) { if (e.key === 'Enter' && e.target.dataset.k) e.preventDefault(); };
+  $('tb').onclick = function (e) { var b = e.target.closest('[data-x]'); if (b) { people.splice(b.dataset.x, 1); dirty = true; table(); } };
+  $('q').oninput = function () { q = this.value.replace(/\s/g, ''); people.forEach(function (p) { p.fresh = false; p.sel = false; }); table(); };
+  $('q').onkeydown = function (e) { if (e.key === 'Enter') e.preventDefault(); };
+  $('add').onclick = function () {
+    q = $('q').value = ''; people.push({ dept: '', school: '', name: '', fresh: true }); dirty = true; table();
+    $('tb').querySelector('tbody tr:last-child [data-k]').focus();
+  };
+  $('delSel').onclick = function () { people = people.filter(function (p) { return !p.sel; }); dirty = true; table(); };
+  table();
+
+  function leave(to) { if (!dirty) return go(to); return ask('저장하지 않고 나갈까요?', '추가·수정·삭제한 내용이 저장되지 않습니다.', '저장하지 않고 나가기').then(function (y) { if (y) go(to); return y; }); }
+  $('which').onchange = function () { var s = this, r = leave('roster/' + s.value); if (r) r.then(function (y) { if (!y) s.value = id; }); };
+  $('back').onclick = function () { leave('rosters'); };
+  if (!isNew) $('delAll').onclick = function () { ask('명단을 삭제할까요?', '"' + cur.roster.title + '" 명단 전체가 지워집니다. 이미 만든 등록부의 대상자와 서명은 그대로 남습니다.', '삭제').then(function (y) { if (y) busy($('delAll'), async function () { await api('deleteRoster', { id: id }); toast('명단을 삭제했습니다.'); go('rosters'); }); }); };
 
   function mapping(tables, fname) {
-    var gs = tables.map(function (t) { return FileRead.guess(t.grid); }), best = 0, most = -1;
+    var gs = tables.map(function (t) { return FileRead.guess(t.grid); }), best = 0, most = -1, mode = 'add';
+    var base = people.filter(function (p) { return p.name || p.dept || p.school; });
     tables.forEach(function (t, i) { var n = FileRead.extract(t.grid, gs[i], true).length; if (n > most) { most = n; best = i; } });
     function show(i) {
       var g = tables[i].grid, m = gs[i], w = Math.max.apply(null, g.map(function (r) { return r.length; }));
       var hd = m.head >= 0 ? g[m.head] : g[0], b = m.blocks[0], opts = function (v, none) { var o = '<option value="-1">' + none + '</option>'; for (var c = 0; c < w; c++) o += '<option value="' + c + '"' + (c === v ? ' selected' : '') + '>' + (c + 1) + '번째 열' + (hd[c] ? ': ' + h(hd[c].slice(0, 14)) : '') + '</option>'; return o; };
-      $('map').innerHTML = '<div class="grid">' + (tables.length > 1 ? '<label class="f">명단이 있는 표<select id="mt">' + tables.map(function (t, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + h(t.name) + ' (' + t.grid.length + '줄)</option>'; }).join('') + '</select></label>' : '') +
+      $('map').innerHTML = '<p><b>' + h(fname) + '</b> <span id="res" class="sub"></span></p>' +
+        (base.length ? '<div class="row" role="radiogroup" aria-label="파일을 넣는 방법"><label class="c"><input type="radio" name="mode" value="add"' + (mode === 'add' ? ' checked' : '') + '> 지금 명단에 추가(같은 사람은 제외)</label><label class="c"><input type="radio" name="mode" value="new"' + (mode === 'new' ? ' checked' : '') + '> 파일 내용으로 모두 바꾸기</label></div>' : '') +
+        '<div class="grid">' + (tables.length > 1 ? '<label class="f">명단이 있는 표<select id="mt">' + tables.map(function (t, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + h(t.name) + ' (' + t.grid.length + '줄)</option>'; }).join('') + '</select></label>' : '') +
         '<label class="f">성명 열<select data-m="name">' + opts(b.name, '선택하세요') + '</select></label><label class="f">부서 열<select data-m="dept">' + opts(b.dept, '없음') + '</select></label><label class="f">소속 학교 열<select data-m="school">' + opts(b.school, '없음') + '</select></label></div>' +
         '<label class="c"><input type="checkbox" id="fill" checked> 비어 있는 소속은 바로 위 사람과 같게 채우기</label>' + (m.blocks.length > 1 ? '<p class="small sub">옆으로 나뉜 명단 ' + m.blocks.length + '묶음을 함께 읽었습니다.</p>' : '');
       function apply() {
-        people = FileRead.extract(g, m, $('fill').checked).map(function (p) { return { dept: Core.clean(p.dept, 40), school: Core.clean(p.school, 40), name: p.name }; });
-        clearErr(); $('rest').hidden = false; $('ok').disabled = false; table();
-        if (!people.length) app.querySelector('.err[data-main]').textContent = '이름을 찾지 못했습니다. 성명 열을 직접 골라 주세요.';
+        var read = FileRead.extract(g, m, $('fill').checked).map(function (p) { return { dept: Core.clean(p.dept, 40), school: Core.clean(p.school, 40), name: p.name }; });
+        var key = function (p) { return Core.norm(p.dept) + '|' + Core.norm(p.school) + '|' + Core.norm(p.name); }, have = {}, add = read;
+        if (base.length && mode === 'add') { base.forEach(function (p) { have[key(p)] = 1; }); add = read.filter(function (p) { return !have[key(p)]; }); }
+        people = (mode === 'add' ? base : []).concat(add); dirty = true;
+        $('res').textContent = add.length + '명을 ' + (base.length && mode === 'add' ? '추가했습니다.' : '읽었습니다.') + (read.length > add.length ? ' 이미 있는 ' + (read.length - add.length) + '명은 제외했습니다.' : '');
+        clearErr(); q = $('q').value = ''; table();
+        if (!read.length) app.querySelector('.err[data-main]').textContent = '이름을 찾지 못했습니다. 성명 열을 직접 골라 주세요.';
         else if (b.dept < 0 && b.school < 0) app.querySelector('.err[data-main]').textContent = '부서나 소속 학교 열을 찾지 못했습니다. 위에서 열을 골라 주세요.';
       }
       if ($('mt')) $('mt').onchange = function () { show(+this.value); };
       $('fill').onchange = apply;
+      $('map').querySelectorAll('[name=mode]').forEach(function (x) { x.onchange = function () { mode = x.value; apply(); }; });
       $('map').querySelectorAll('[data-m]').forEach(function (x) { x.onchange = function () { m.blocks = [b]; b[x.dataset.m] = +x.value; apply(); }; });
       apply();
     }
@@ -322,10 +362,14 @@ async function viewRoster(id, my) {
   dr.ondragover = function (e) { e.preventDefault(); dr.classList.add('over'); };
   dr.ondragleave = function () { dr.classList.remove('over'); };
   dr.ondrop = function (e) { e.preventDefault(); dr.classList.remove('over'); take(e.dataTransfer.files[0]); };
-  $('back').onclick = function () { go('rosters'); };
   $('f').onsubmit = function (e) {
     e.preventDefault(); clearErr();
-    busy($('ok'), async function () { await api('saveRoster', { id: isNew ? undefined : id, title: $('title').value, shared: $('shared').checked, people: people }); toast('명단을 저장했습니다.'); go('rosters'); });
+    busy($('ok'), async function () {
+      var half = people.filter(function (p) { return !p.name.trim() && (p.dept.trim() || p.school.trim()); }).length;
+      if (half) throw Object.assign(new Error('성명이 비어 있는 줄이 ' + half + '개 있습니다. 채우거나 삭제해 주세요.'), { code: 'INPUT' });
+      await api('saveRoster', { id: isNew ? undefined : id, title: $('title').value, shared: $('shared').checked, people: people.map(function (p) { return { dept: p.dept, school: p.school, name: p.name }; }) });
+      dirty = false; toast('명단을 저장했습니다.'); go('rosters');
+    });
   };
 }
 
