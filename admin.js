@@ -416,7 +416,7 @@ async function viewSettings(my) {
   if (my !== turn) return;
   app.innerHTML = '<div class="stack"><div class="row sp"><h1>설정</h1></div><p class="err" data-main role="alert"></p><div class="card stack"><h2>내 계정</h2><p>' + h(me.dept) + ' ' + h(me.name) + (a ? ' (총괄 관리자)' : '') + '</p><div class="row"><button id="pw">비밀번호 바꾸기</button><button id="out">로그아웃</button></div></div>' +
     (a ? '<form class="card stack" id="af"><h2>학교 설정</h2><div class="grid"><label class="f">학교 이름<input name="schoolName" value="' + h(a.schoolName) + '"></label><label class="f">담당자 가입코드<input name="joinCode" value="' + h(a.joinCode) + '"></label></div><label class="f">서명 보유 기간(등록 화면 안내문에 표시)<input name="keep" value="' + h(a.keep) + '"></label><p class="small sub">가입코드를 아는 사람은 승인 없이 바로 담당자로 가입됩니다. 코드가 알려지면 여기서 바꿔 주세요.</p><button class="main">저장하기</button></form>' +
-      '<div class="card"><h2>담당자</h2><ul class="list">' + a.users.map(function (u) { return '<li class="row sp"><div><b>' + h(u.name) + '</b> ' + h(u.dept) + ' <span class="sub small">' + h(u.loginId) + '</span>' + (u.role === 'admin' ? ' <span class="tag">총괄</span>' : '') + (u.active ? '' : ' <span class="tag bad">사용 중지</span>') + '</div>' + (u.id === me.id ? '' : '<div class="row"><button class="sm" data-pw="' + u.id + '">비밀번호 재설정</button><button class="sm" data-ac="' + u.id + '" data-v="' + (u.active ? '' : '1') + '">' + (u.active ? '사용 중지' : '다시 사용') + '</button></div>') + '</li>'; }).join('') + '</ul></div>' : '') + '</div>';
+      '<div class="card"><h2>담당자</h2><ul class="list">' + a.users.map(function (u) { return '<li class="row sp"><div><b>' + h(u.name) + '</b> ' + h(u.dept) + ' <span class="sub small">' + h(u.loginId) + '</span>' + (u.role === 'admin' ? ' <span class="tag">총괄</span>' : '') + (u.active ? '' : ' <span class="tag bad">사용 중지</span>') + '</div>' + (u.id === me.id ? '' : '<div class="row"><button class="sm" data-pw="' + u.id + '">비밀번호 재설정</button><button class="sm" data-ac="' + u.id + '" data-v="' + (u.active ? '' : '1') + '">' + (u.active ? '사용 중지' : '다시 사용') + '</button><button class="sm bad" data-du="' + u.id + '">삭제</button></div>') + '</li>'; }).join('') + '</ul></div>' : '') + '</div>';
   $('out').onclick = function () { busy(this, async function () { await api('logout'); Store.set('token', ''); me = null; go(''); }); };
   $('pw').onclick = function () { ask('비밀번호 바꾸기', '새 비밀번호는 8자 이상으로 정해 주세요.', '바꾸기', [{ name: 'old', label: '현재 비밀번호', type: 'password' }, { name: 'pw', label: '새 비밀번호', type: 'password' }]).then(function (v) { if (v) busy(null, async function () { await api('changePw', v); clearErr(); toast('비밀번호를 바꿨습니다.'); }); }); };
   if (!a) return;
@@ -424,6 +424,13 @@ async function viewSettings(my) {
   app.onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pw) ask('비밀번호 재설정', '임시 비밀번호를 정해 담당자에게 알려 주세요.', '재설정', [{ name: 'pw', label: '임시 비밀번호(8자 이상)' }]).then(function (v) { if (v) busy(b, async function () { await api('setUser', { userId: b.dataset.pw, pw: v.pw }); clearErr(); toast('비밀번호를 재설정했습니다.'); }); });
+    if (b.dataset.du) {
+      var u = a.users.find(function (x) { return x.id === b.dataset.du; }), own = function (x) { return x.ownerId === u.id; };
+      var ns = home.sessions.filter(own).length, nr = home.rosters.filter(own).length, what = [ns ? '등록부 ' + ns + '개' : '', nr ? '명단 ' + nr + '개' : ''].filter(Boolean).join('와 ');
+      ask('담당자를 삭제할까요?', u.dept + ' ' + u.name + '(' + u.loginId + ') 계정이 지워지고 더는 로그인할 수 없습니다. ' + (what ? '만든 ' + what + '는 서명까지 그대로 두고 ' + me.name + ' 선생님에게 넘깁니다. ' : '') + '삭제는 되돌릴 수 없습니다.', '삭제').then(function (y) {
+        if (y) busy(b, async function () { await api('deleteUser', { userId: u.id }); toast('담당자를 삭제했습니다.'); route(); });
+      });
+    }
     if (b.dataset.ac) busy(b, async function () { await api('setUser', { userId: b.dataset.ac, active: !!b.dataset.v }); route(); });
   };
 }
