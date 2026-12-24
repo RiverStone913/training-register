@@ -57,3 +57,4 @@ dialog{border:0;border-radius:12px;padding:1.4rem;max-width:min(440px,92vw);colo
   .pg .sig{height:8.6mm;width:auto;max-width:100%;margin:auto}.pg .no{text-align:right;font-size:10pt;margin-top:2mm}
   .poster{text-align:center;padding-top:14mm}.poster h1{font-size:30pt}.poster p{font-size:17pt;margin-top:5mm}.poster svg{width:120mm;height:120mm;margin:10mm auto 0;display:block}
 }
+.modes{display:grid;gap:.3rem}

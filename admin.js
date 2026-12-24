@@ -332,16 +332,36 @@ async function viewRoster(id, my) {
       var g = tables[i].grid, m = gs[i], w = Math.max.apply(null, g.map(function (r) { return r.length; }));
       var hd = m.head >= 0 ? g[m.head] : g[0], b = m.blocks[0], opts = function (v, none) { var o = '<option value="-1">' + none + '</option>'; for (var c = 0; c < w; c++) o += '<option value="' + c + '"' + (c === v ? ' selected' : '') + '>' + (c + 1) + '번째 열' + (hd[c] ? ': ' + h(hd[c].slice(0, 14)) : '') + '</option>'; return o; };
       $('map').innerHTML = '<p><b>' + h(fname) + '</b> <span id="res" class="sub"></span></p>' +
-        (base.length ? '<div class="row" role="radiogroup" aria-label="파일을 넣는 방법"><label class="c"><input type="radio" name="mode" value="add"' + (mode === 'add' ? ' checked' : '') + '> 지금 명단에 추가(같은 사람은 제외)</label><label class="c"><input type="radio" name="mode" value="new"' + (mode === 'new' ? ' checked' : '') + '> 파일 내용으로 모두 바꾸기</label></div>' : '') +
+        (base.length ? '<div class="modes" role="radiogroup" aria-label="파일을 넣는 방법"><label class="c"><input type="radio" name="mode" value="add"' + (mode === 'add' ? ' checked' : '') + '> <span><b>추가</b>: 명단에 없는 사람만 넣기</span></label><label class="c"><input type="radio" name="mode" value="over"' + (mode === 'over' ? ' checked' : '') + '> <span><b>덮어쓰기</b>: 이름이 같으면 부서·학교를 파일 내용으로 고치고, 없는 사람은 넣기</span></label><label class="c"><input type="radio" name="mode" value="new"' + (mode === 'new' ? ' checked' : '') + '> <span><b>모두 바꾸기</b>: 지금 명단을 지우고 파일 내용만 남기기</span></label></div>' : '') +
         '<div class="grid">' + (tables.length > 1 ? '<label class="f">명단이 있는 표<select id="mt">' + tables.map(function (t, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + h(t.name) + ' (' + t.grid.length + '줄)</option>'; }).join('') + '</select></label>' : '') +
         '<label class="f">성명 열<select data-m="name">' + opts(b.name, '선택하세요') + '</select></label><label class="f">부서 열<select data-m="dept">' + opts(b.dept, '없음') + '</select></label><label class="f">소속 학교 열<select data-m="school">' + opts(b.school, '없음') + '</select></label></div>' +
         '<label class="c"><input type="checkbox" id="fill" checked> 비어 있는 소속은 바로 위 사람과 같게 채우기</label>' + (m.blocks.length > 1 ? '<p class="small sub">옆으로 나뉜 명단 ' + m.blocks.length + '묶음을 함께 읽었습니다.</p>' : '');
       function apply() {
         var read = FileRead.extract(g, m, $('fill').checked).map(function (p) { return { dept: Core.clean(p.dept, 40), school: Core.clean(p.school, 40), name: p.name }; });
         var key = function (p) { return Core.norm(p.dept) + '|' + Core.norm(p.school) + '|' + Core.norm(p.name); }, have = {}, add = read;
-        if (base.length && mode === 'add') { base.forEach(function (p) { have[key(p)] = 1; }); add = read.filter(function (p) { return !have[key(p)]; }); }
-        people = (mode === 'add' ? base : []).concat(add); dirty = true;
-        $('res').textContent = add.length + '명을 ' + (base.length && mode === 'add' ? '추가했습니다.' : '읽었습니다.') + (read.length > add.length ? ' 이미 있는 ' + (read.length - add.length) + '명은 제외했습니다.' : '');
+        var keep = [], fixed = 0, twins = {};
+        if (base.length && mode !== 'new') {
+          keep = base.map(function (p) { return Object.assign({}, p, { sel: false, fresh: false }); });
+          keep.forEach(function (p) { have[key(p)] = 1; });
+          add = read.filter(function (p) { return !have[key(p)]; });
+          if (mode === 'over') {
+            // 동명이인은 누구를 고칠지 알 수 없으므로 덮어쓰지 않고 추가
+            var many = function (list) { var o = {}; list.forEach(function (p) { var n = Core.norm(p.name); o[n] = (o[n] || 0) + 1; }); return o; }, inBase = many(keep), inFile = many(read);
+            add = add.filter(function (p) {
+              var n = Core.norm(p.name);
+              if (!inBase[n]) return true;
+              if (inBase[n] > 1 || inFile[n] > 1) { twins[p.name] = 1; return true; }
+              var o = keep.find(function (x) { return Core.norm(x.name) === n; }), was = key(o);
+              if (p.dept) o.dept = p.dept;
+              if (p.school) o.school = p.school;
+              if (key(o) !== was) fixed++;
+              return false;
+            });
+          }
+        }
+        people = keep.concat(add); dirty = true;
+        var same = read.length - add.length - fixed, tw = Object.keys(twins);
+        $('res').textContent = !keep.length ? read.length + '명을 읽었습니다.' : '추가 ' + add.length + '명' + (mode === 'over' ? ', 고침 ' + fixed + '명' : '') + ', 이미 같은 내용 ' + same + '명입니다.' + (tw.length ? ' 이름이 같은 사람이 여럿이라 고치지 않고 추가했습니다. 확인해 주세요: ' + tw.join(', ') : '');
         clearErr(); q = $('q').value = ''; table();
         if (!read.length) app.querySelector('.err[data-main]').textContent = '이름을 찾지 못했습니다. 성명 열을 직접 골라 주세요.';
         else if (b.dept < 0 && b.school < 0) app.querySelector('.err[data-main]').textContent = '부서나 소속 학교 열을 찾지 못했습니다. 위에서 열을 골라 주세요.';
