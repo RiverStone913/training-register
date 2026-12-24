@@ -43,7 +43,7 @@ async function route() {
     home = r; me = home.user;
     var tab = p[0] === 'roster' || p[0] === 'rosters' ? 'rosters' : p[0] === 'settings' ? 'settings' : '';
     $('top').hidden = false;
-    $('top').innerHTML = '<div><b>' + h(home.schoolName) + ' 연수등록부</b><nav>' + [['', '등록부'], ['rosters', '명단'], ['settings', '설정']].map(function (t) { return '<a href="#' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav></div>';
+    $('top').innerHTML = '<div><img class="logo" src="logo.png" alt="교표"><b>' + h(home.schoolName) + ' 연수등록부</b><nav>' + [['', '등록부'], ['rosters', '명단'], ['settings', '설정']].map(function (t) { return '<a href="#' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav></div>';
     if (p[0] === 'new') return viewEdit(null, my);
     if (p[0] === 'edit') return viewEdit(p[1], my);
     if (p[0] === 's') return viewSession(p[1], my);

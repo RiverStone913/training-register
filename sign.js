@@ -11,7 +11,7 @@
   var ext = info.type === 'external';
 
   app.innerHTML =
-    '<form class="stack" id="f" novalidate><header><p class="sub">' + h(info.schoolName) + ' 연수등록부</p><h1>' + h(info.title) + '</h1><p>' + h(dateText(info.date)) + '<br>주관: ' + h(info.host) + '</p></header>' +
+    '<form class="stack" id="f" novalidate><header><p class="sub brand"><img class="logo" src="logo.png" alt="교표">' + h(info.schoolName) + ' 연수등록부</p><h1>' + h(info.title) + '</h1><p>' + h(dateText(info.date)) + '<br>주관: ' + h(info.host) + '</p></header>' +
     '<div class="card stack">' +
     (ext ? '' : '<label class="f">부서<select id="dept"><option value="">부서를 선택하세요</option>' + info.depts.map(function (d) { return '<option>' + h(d) + '</option>'; }).join('') + '<option value="*">목록에 없음(직접 입력)</option></select></label>' +
       '<label class="f" id="etcBox" hidden>부서 직접 입력<input id="etc" maxlength="40"></label>') +
